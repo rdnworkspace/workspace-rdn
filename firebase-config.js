@@ -1,13 +1,8 @@
-// Konfigurasi Firebase untuk Workspace Tim RDN.
-// Ganti SEMUA nilai di bawah dengan milik proyek Firebase kamu:
-// Firebase Console → ⚙️ Project settings → General → Your apps → (ikon </>) → firebaseConfig
-// Nilai-nilai ini memang boleh terlihat publik; keamanan data diatur oleh firestore.rules.
-
 export const firebaseConfig = {
-  apiKey: "ISI_API_KEY",
-  authDomain: "ISI_PROJECT_ID.firebaseapp.com",
-  projectId: "ISI_PROJECT_ID",
-  storageBucket: "ISI_PROJECT_ID.appspot.com",
-  messagingSenderId: "ISI_SENDER_ID",
-  appId: "ISI_APP_ID"
+  apiKey: "AIzaSyC81bd9SSLyBdSs9PBkbcTn5PiqZmBFZ4g",
+  authDomain: "workspace-rdn.firebaseapp.com",
+  projectId: "workspace-rdn",
+  storageBucket: "workspace-rdn.firebasestorage.app",
+  messagingSenderId: "18407386686",
+  appId: "1:18407386686:web:4307669d51b4e6024f6b6f"
 };
