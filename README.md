@@ -73,6 +73,13 @@ Semuanya **gratis tanpa kartu kredit**:
 
 > Peta Google sematan memang tidak bisa dicoret (isinya milik Google), karena itu coretan memakai peta OpenStreetMap yang gratis tanpa API key.
 
+## Project Manager, proyek & anggaran
+
+- Email Project Manager ditulis di **dua tempat** yang harus sama: `PM_EMAILS` di `app.js` dan fungsi `isPM()` di `firestore.rules`.
+- Hanya PM yang bisa: membuat/mengubah **pengumuman**, membuat **proyek baru**, mengubah **anggaran & rincian biaya**, memilih peran "Project Manager", dan menjalankan *Impor data awal*.
+- Anggota lain tetap bisa melihat semua proyek & anggaran, menulis catatan biasa, dan menghubungkan tugas ke proyek.
+- Anggaran dan rincian tetap bisa diubah setelah proyek berstatus **Selesai**; setiap perubahan tercatat di **Riwayat perubahan**.
+
 ## Menambah atau menghapus anggota
 
 Edit daftar email di Firebase Console → Firestore Database → **Rules** → **Publish**. Tidak perlu push ulang ke GitHub.
