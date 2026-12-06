@@ -32,12 +32,17 @@ const ROLES = ['Builder Developer', 'Modeler Developer', 'Scripter Developer', '
 const AVC = ['#d6127e', '#a8551b', '#1f6fb2', '#2f7d4a', '#6b4fb8', '#13242e', '#c27c00'];
 const AVN = ['Magenta', 'Cokelat', 'Biru', 'Hijau', 'Ungu', 'Tinta', 'Kuning'];
 const PCAT = [['kantor', 'Kantor', '#13242e'], ['klien', 'Klien', '#1f6fb2'], ['proyek', 'Lokasi proyek', '#d6127e'], ['server', 'Server / data center', '#2f7d4a'], ['lain', 'Lainnya', '#a8551b']];
-const COLS = ['tasks', 'notes', 'events', 'links', 'places', 'maps', 'members'];
+// Email Project Manager. HARUS sama dengan daftar PM di firestore.rules.
+const PM_EMAILS = ['ranzoconner9@gmail.com', 'faisalwkwkwkw0@gmail.com'];
+const isPMEmail = e => PM_EMAILS.includes(String(e || '').toLowerCase());
+const COLS = ['tasks', 'notes', 'events', 'links', 'places', 'maps', 'members', 'projects'];
 const D = {}; COLS.forEach(c => D[c] = new Map());
 const all = c => [...D[c]].map(([id, v]) => ({ id, ...v }));
 
 let fbApp = null, auth = null, db = null, me = null, meEmail = '', meName = '', entered = false;
 let unsubs = [];
+const isPM = () => isPMEmail(meEmail);
+const rolesFor = () => isPM() ? ROLES : ROLES.filter(r => r !== 'Project Manager');
 
 function toast(t) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 4200); }
 function sync(cls, t) { $('#sync').innerHTML = '<span class="dot ' + cls + '"></span>' + esc(t); }
@@ -59,7 +64,7 @@ const av = (id, t) => `<span class="av" style="background:${avc(id)}" title="${e
 const people = () => all('members').map(m => [m.id, nm(m.id)]).sort((a, b) => a[1].localeCompare(b[1]));
 
 /* ---------- routing ---------- */
-const VIEWS = ['beranda', 'tugas', 'catatan', 'kalender', 'lokasi', 'coretan', 'tautan']; let view = 'beranda';
+const VIEWS = ['beranda', 'tugas', 'proyek', 'catatan', 'kalender', 'lokasi', 'coretan', 'tautan']; let view = 'beranda';
 function route() {
   const h = location.hash.slice(1); view = VIEWS.includes(h) ? h : 'beranda';
   $$('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + view));
@@ -103,13 +108,14 @@ function form({ title, fields, vals = {}, onSave, onDel, extra = '', saveLabel =
 function editTask(id, preset = {}) {
   const t = id ? D.tasks.get(id) || {} : { status: 'todo', prio: 'sedang', lab: '', ...preset };
   const opts = [['', 'Belum ditentukan'], ...people()];
+  const pjo = [['', 'Tanpa proyek'], ...all('projects').sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(p => [p.id, p.name])];
   if (t.assignee && !opts.some(o => o[0] === t.assignee)) opts.push([t.assignee, nm(t.assignee)]);
   form({
     title: id ? 'Ubah tugas' : 'Tugas baru', vals: t, fields: [
       { k: 'title', l: 'Judul tugas', req: 1, ph: 'Contoh: Perbaiki bug login' }, { k: 'desc', l: 'Detail', t: 'area', r: 4 },
       [{ k: 'status', l: 'Status', t: 'sel', o: STAT.map(s => [s[0], s[1]]) }, { k: 'prio', l: 'Prioritas', t: 'sel', o: PRIO.map(p => [p[0], p[1]]) }],
       [{ k: 'lab', l: 'Label', t: 'sel', o: LABS.map(p => [p[0], p[1]]) }, { k: 'due', l: 'Tenggat', t: 'date' }],
-      { k: 'assignee', l: 'Penanggung jawab', t: 'sel', o: opts }],
+      [{ k: 'assignee', l: 'Penanggung jawab', t: 'sel', o: opts }, { k: 'proj', l: 'Proyek', t: 'sel', o: pjo }]],
     extra: id && t.by ? `<p class="fine">Dibuat ${esc(nm(t.by))} · ${esc(fT(t.at))}</p>` : '',
     onSave: o => put('tasks', id || uid(), { ...t, ...o, by: t.by || me, at: t.at || Date.now(), upd: Date.now() }),
     onDel: id ? () => del('tasks', id) : null
@@ -117,14 +123,18 @@ function editTask(id, preset = {}) {
 }
 function taskCard(t) {
   const late = t.due && t.due < TODAY() && t.status !== 'done'; const p = PRIO.find(x => x[0] === t.prio) || PRIO[1]; const l = LABS.find(x => x[0] === t.lab);
-  const tags = (l && l[0] ? `<span class="tag" style="--c:${l[2]}">${l[1]}</span>` : '') + (t.sample ? '<span class="chip">Contoh</span>' : '');
+  const pj = t.proj && D.projects.get(t.proj);
+  const tags = (pj ? `<span class="ptag">${esc(pj.name)}</span>` : '') + (l && l[0] ? `<span class="tag" style="--c:${l[2]}">${l[1]}</span>` : '') + (t.sample ? '<span class="chip">Contoh</span>' : '');
   return `<button class="tk" draggable="true" data-task="${esc(t.id)}">${tags ? `<div class="tags">${tags}</div>` : ''}<b>${esc(t.title)}</b><div class="meta"><span class="pr" style="--c:${p[2]}">${p[1]}</span>${t.due ? `<span class="${late ? 'late' : ''}">${late ? 'Telat · ' : ''}${esc(fD(t.due))}</span>` : ''}${t.assignee ? `<span style="margin-left:auto">${av(t.assignee)}</span>` : ''}</div></button>`;
 }
-let qTask = '', mine = false, fLab = '*';
+let qTask = '', mine = false, fLab = '*', fProj = '*';
 $('#f-lab').innerHTML = '<option value="*">Semua label</option>' + LABS.slice(1).map(l => `<option value="${l[0]}">${l[1]}</option>`).join('');
 function rBoard() {
+  const fp = $('#f-proj'), cur = fp.value || fProj;
+  fp.innerHTML = '<option value="*">Semua proyek</option><option value="">Tanpa proyek</option>' + all('projects').sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  fp.value = [...fp.options].some(o => o.value === cur) ? cur : '*'; fProj = fp.value;
   const q = qTask.toLowerCase();
-  const ts = all('tasks').filter(t => (!q || (t.title + ' ' + (t.desc || '')).toLowerCase().includes(q)) && (!mine || t.assignee === me) && (fLab === '*' || t.lab === fLab));
+  const ts = all('tasks').filter(t => (!q || (t.title + ' ' + (t.desc || '')).toLowerCase().includes(q)) && (!mine || t.assignee === me) && (fLab === '*' || t.lab === fLab) && (fProj === '*' || (t.proj || '') === fProj));
   const po = { tinggi: 0, sedang: 1, rendah: 2 }; ts.sort((a, b) => (po[a.prio] ?? 1) - (po[b.prio] ?? 1) || (a.due || '9').localeCompare(b.due || '9'));
   $('#board').innerHTML = STAT.map(([k, l, , c]) => { const cs = ts.filter(t => (t.status || 'todo') === k); return `<div class="col" data-col="${k}"><h3><i style="--c:${c}"></i>${l}<span>${cs.length}</span></h3>${cs.map(taskCard).join('') || '<div class="empty">Kosong</div>'}<button class="addcol" data-add="${k}">+ Tambah</button></div>`; }).join('');
 }
@@ -136,17 +146,21 @@ $('#board').addEventListener('drop', e => { const c = e.target.closest('.col'); 
 $('#q-task').oninput = e => { qTask = e.target.value; rBoard(); };
 $('#mine').onchange = e => { mine = e.target.checked; rBoard(); };
 $('#f-lab').onchange = e => { fLab = e.target.value; rBoard(); };
+$('#f-proj').onchange = e => { fProj = e.target.value; rBoard(); };
 
 /* ---------- notes ---------- */
 let nKind = 'all', qNote = '';
 function editNote(id, preset = {}) {
   const n = id ? D.notes.get(id) || {} : { kind: 'catatan', ...preset };
+  const pm = isPM(), locked = n.kind === 'pengumuman' && !pm;
+  if (!id && n.kind === 'pengumuman' && !pm) n.kind = 'catatan';
+  const kinds = pm ? [['pengumuman', 'Pengumuman'], ['catatan', 'Catatan']] : [['catatan', 'Catatan']];
   form({
-    title: id ? 'Ubah tulisan' : 'Tulis baru', vals: n,
-    fields: [[{ k: 'kind', l: 'Jenis', t: 'sel', o: [['pengumuman', 'Pengumuman'], ['catatan', 'Catatan']] }, { k: 'pinned', l: 'Sematkan di atas', t: 'chk' }], { k: 'title', l: 'Judul', req: 1 }, { k: 'body', l: 'Isi', t: 'area', r: 9 }],
-    extra: id ? `<p class="fine">Ditulis ${esc(n.by ? nm(n.by) : 'Tim')} · ${esc(fT(n.at))}</p>` : '',
-    onSave: o => put('notes', id || uid(), { ...n, ...o, by: n.by || me, at: n.at || Date.now(), upd: Date.now() }),
-    onDel: id ? () => del('notes', id) : null
+    title: locked ? n.title || 'Pengumuman' : id ? 'Ubah tulisan' : 'Tulis baru', vals: n,
+    fields: locked ? [] : [[{ k: 'kind', l: 'Jenis', t: 'sel', o: kinds }, { k: 'pinned', l: 'Sematkan di atas', t: 'chk' }], { k: 'title', l: 'Judul', req: 1 }, { k: 'body', l: 'Isi', t: 'area', r: 9 }],
+    extra: (locked ? `<p style="white-space:pre-wrap;margin:0">${esc(n.body)}</p>` : '') + (id ? `<p class="fine">Ditulis ${esc(n.by ? nm(n.by) : 'Tim')} · ${esc(fT(n.at))}${locked ? ' · Hanya Project Manager yang bisa mengubah pengumuman' : ''}</p>` : (pm ? '' : '<p class="fine">Pengumuman hanya bisa dibuat Project Manager. Kamu bisa menulis catatan.</p>')),
+    onSave: locked ? null : o => { if (o.kind === 'pengumuman' && !pm) o.kind = 'catatan'; return put('notes', id || uid(), { ...n, ...o, by: n.by || me, at: n.at || Date.now(), upd: Date.now() }); },
+    onDel: id && !locked ? () => del('notes', id) : null
   });
 }
 const noteSort = (a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.at || 0) - (a.at || 0);
@@ -228,11 +242,13 @@ function rHome() {
   const wk = new Date(); wk.setDate(wk.getDate() + 7); const w = ymd(wk);
   const ev = all('events').filter(x => x.date >= td && x.date <= w).sort(evSort).slice(0, 5);
   $('#d-ev').innerHTML = ev.map(x => `<button class="li" data-ev="${esc(x.id)}"><div><b>${esc(x.title)}</b><small>${esc(fD(x.date))}${x.start ? ' · ' + esc(x.start) : ''}${x.place ? ' · ' + esc(x.place) : ''}</small></div></button>`).join('') || '<div class="empty">Tidak ada agenda minggu ini.</div>';
+  const act = all('projects').filter(p => p.status === 'berjalan' || p.status === 'rencana').sort((a, b) => (a.status === 'berjalan' ? 0 : 1) - (b.status === 'berjalan' ? 0 : 1)).slice(0, 3);
+  $('#d-pj').innerHTML = act.map(pjCard).join('') || '<div class="empty">Belum ada proyek berjalan.</div>';
   const ms = all('members').sort((a, b) => (a.joined || 0) - (b.joined || 0));
   $('#d-mem').innerHTML = ms.map(m => { const open = ts.filter(t => t.assignee === m.id && t.status !== 'done').length; return `<div class="mem">${av(m.id)}<div><b>${esc(nm(m.id))}</b><small>${esc(m.role || 'Anggota')} · ${open} tugas aktif</small></div></div>`; }).join('');
 }
 $('#v-beranda').addEventListener('click', e => { const a = e.target.closest('[data-note]'), b = e.target.closest('[data-task]'), c = e.target.closest('[data-ev]'); if (a) editNote(a.dataset.note); else if (b) editTask(b.dataset.task); else if (c) editEvent(c.dataset.ev); });
-document.addEventListener('click', e => { const b = e.target.closest('[data-new]'); if (!b) return; const k = b.dataset.new; if (k === 'task') editTask(null); else if (k === 'note') editNote(null, view === 'beranda' ? { kind: 'pengumuman' } : {}); else if (k === 'event') editEvent(null); else if (k === 'link') editLink(null); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-new]'); if (!b) return; const k = b.dataset.new; if (k === 'task') editTask(null); else if (k === 'ann') editNote(null, { kind: 'pengumuman' }); else if (k === 'note') editNote(null, isPM() ? {} : { kind: 'catatan' }); else if (k === 'event') editEvent(null); else if (k === 'link') editLink(null); });
 
 /* ---------- lokasi (Google Maps sematan, tanpa API key) ---------- */
 function parseGmaps(s) {
@@ -470,6 +486,129 @@ function sheetForm(id) {
 $('#mnew').onclick = () => sheetForm(null);
 $('#mset').onclick = () => curSheet && sheetForm(curSheet);
 
+/* ---------- proyek & anggaran (khusus Project Manager) ---------- */
+const PJST = [['rencana', 'Perencanaan', '#53656d'], ['berjalan', 'Berjalan', '#1f6fb2'], ['ditunda', 'Ditunda', '#a8551b'], ['selesai', 'Selesai', '#2f7d4a']];
+const BCAT = [['robux', 'Robux / item game'], ['aset', 'Aset & model'], ['iklan', 'Iklan & promosi'], ['gaji', 'Gaji / komisi'], ['tools', 'Server & tools'], ['lain', 'Lainnya']];
+const pjst = k => PJST.find(s => s[0] === k) || PJST[0];
+const bcat = k => (BCAT.find(c => c[0] === k) || BCAT[5])[1];
+function money(v, cur) {
+  v = Math.round(num(v));
+  if (cur === 'RBX') return 'R$ ' + v.toLocaleString('id-ID');
+  return 'Rp ' + v.toLocaleString('id-ID');
+}
+const itemTotal = it => num(it.qty || 1) * num(it.price);
+function sums(p) {
+  const items = Array.isArray(p.items) ? p.items : [];
+  const total = items.reduce((s, it) => s + itemTotal(it), 0);
+  const paid = items.filter(it => it.paid === 'dibayar').reduce((s, it) => s + itemTotal(it), 0);
+  const budget = num(p.budget);
+  return { items, total, paid, budget, left: budget - total };
+}
+let selProj = '', pjFilter = '*';
+$('#pj-filter').innerHTML = '<option value="*">Semua status</option>' + PJST.map(s => `<option value="${s[0]}">${s[1]}</option>`).join('');
+$('#pj-filter').onchange = e => { pjFilter = e.target.value; rProj(); };
+function pjCard(p) {
+  const s = sums(p), st = pjst(p.status), pct = s.budget ? Math.min(100, s.total / s.budget * 100) : 0;
+  const tk = all('tasks').filter(t => t.proj === p.id), dn = tk.filter(t => t.status === 'done').length;
+  return `<button class="card pj" data-pj="${esc(p.id)}"><div class="meta"><span class="st" style="--c:${st[2]}">${st[1]}</span>${p.end ? `<span>Target ${esc(fD(p.end))}</span>` : ''}</div><h3>${esc(p.name)}</h3>
+    <div class="bar"><i class="${s.total > s.budget && s.budget ? 'over' : ''}" style="width:${pct.toFixed(1)}%"></i></div>
+    <div class="bnum"><span>Terpakai ${esc(money(s.total, p.cur))}</span><span>Anggaran ${esc(money(s.budget, p.cur))}</span></div>
+    <div class="meta" style="margin-top:8px"><span>${tk.length ? dn + '/' + tk.length + ' tugas selesai' : 'Belum ada tugas'}</span><span>${s.items.length} rincian</span></div></button>`;
+}
+function rProj() {
+  const list = $('#pj-list'), det = $('#pj-detail');
+  const p = selProj && D.projects.get(selProj);
+  if (p) { list.hidden = true; det.hidden = false; rProjDetail(selProj, p); return; }
+  list.hidden = false; det.hidden = true;
+  const order = { berjalan: 0, rencana: 1, ditunda: 2, selesai: 3 };
+  const ps = all('projects').filter(p => pjFilter === '*' || p.status === pjFilter).sort((a, b) => (order[a.status] ?? 1) - (order[b.status] ?? 1) || (b.at || 0) - (a.at || 0));
+  $('#pjs').innerHTML = ps.map(pjCard).join('') || `<div class="empty">${isPM() ? 'Belum ada proyek. Klik “Proyek baru” untuk mulai.' : 'Belum ada proyek. Project Manager yang bisa membuat proyek baru.'}</div>`;
+}
+function rProjDetail(id, p) {
+  const s = sums(p), st = pjst(p.status), pm = isPM();
+  const tk = all('tasks').filter(t => t.proj === id).sort((a, b) => (a.status === 'done') - (b.status === 'done'));
+  const log = (Array.isArray(p.log) ? p.log : []).slice().reverse().slice(0, 30);
+  $('#pj-detail').innerHTML = `
+  <div class="pjhead"><div><button class="ghost" id="pj-back">‹ Semua proyek</button><h1>${esc(p.name)}</h1>
+    <div class="meta" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;color:var(--mu);font-size:14px"><span class="st" style="--c:${st[2]}">${st[1]}</span>${p.start ? `<span>Mulai ${esc(fD(p.start))}</span>` : ''}${p.end ? `<span>Target ${esc(fD(p.end))}</span>` : ''}${p.lead ? `<span>PM: ${esc(nm(p.lead))}</span>` : ''}</div>
+    ${p.desc ? `<p style="max-width:70ch;white-space:pre-wrap">${esc(p.desc)}</p>` : ''}</div>
+    <div class="tools">${pm ? '<button class="ghost" id="pj-edit">Ubah proyek & anggaran</button><button class="pri" id="pj-item">+ Rincian biaya</button>' : '<span class="fine">Hanya Project Manager yang bisa mengubah anggaran.</span>'}</div></div>
+  <div class="kpis">
+    <div class="card kpi"><small>Anggaran</small><b>${esc(money(s.budget, p.cur))}</b></div>
+    <div class="card kpi"><small>Total rincian</small><b>${esc(money(s.total, p.cur))}</b></div>
+    <div class="card kpi"><small>Sudah dibayar</small><b>${esc(money(s.paid, p.cur))}</b></div>
+    <div class="card kpi ${s.left < 0 ? 'neg' : ''}"><small>${s.left < 0 ? 'Melebihi anggaran' : 'Sisa anggaran'}</small><b>${esc(money(Math.abs(s.left), p.cur))}</b></div>
+  </div>
+  <div class="pjgrid">
+    <div class="card"><h3 style="font-size:18px;margin-bottom:8px">Rincian anggaran</h3>
+      <div style="overflow-x:auto"><table class="bt"><thead><tr><th>Item</th><th>Kategori</th><th class="r">Jumlah</th><th class="r">Harga satuan</th><th class="r">Subtotal</th><th>Status</th></tr></thead>
+      <tbody>${s.items.map(it => `<tr class="${pm ? 'it' : ''}" data-it="${esc(it.id)}"><td><b>${esc(it.name)}</b>${it.note ? `<br><small class="muted">${esc(it.note)}</small>` : ''}</td><td>${esc(bcat(it.cat))}</td><td class="r">${esc(num(it.qty || 1).toLocaleString('id-ID'))} ${esc(it.unit || '')}</td><td class="r">${esc(money(it.price, p.cur))}</td><td class="r">${esc(money(itemTotal(it), p.cur))}</td><td>${it.paid === 'dibayar' ? '<span class="paid">Dibayar</span>' : '<span class="plan">Rencana</span>'}</td></tr>`).join('') || `<tr><td colspan="6" class="muted">Belum ada rincian biaya.</td></tr>`}</tbody>
+      ${s.items.length ? `<tfoot><tr><td colspan="4">Total</td><td class="r">${esc(money(s.total, p.cur))}</td><td></td></tr></tfoot>` : ''}</table></div>
+      ${pm && s.items.length ? '<p class="fine" style="margin-top:8px">Klik baris untuk mengubah atau menghapus rincian.</p>' : ''}
+      <h3 style="font-size:18px;margin:20px 0 4px">Tugas proyek ini</h3>
+      <div>${tk.map(t => `<button class="li" data-task="${esc(t.id)}">${t.assignee ? av(t.assignee) : ''}<div><b>${esc(t.title)}</b><small>${esc((STAT.find(x => x[0] === t.status) || STAT[0])[1])}${t.due ? ' · ' + esc(fD(t.due)) : ''}</small></div></button>`).join('') || '<div class="empty">Belum ada tugas. Hubungkan tugas ke proyek ini lewat kolom “Proyek” di form tugas.</div>'}</div>
+      <button class="ghost" id="pj-task" style="margin-top:8px">+ Tugas untuk proyek ini</button>
+    </div>
+    <div class="card log"><h3 style="font-size:18px;margin-bottom:6px">Riwayat perubahan</h3>${log.map(l => `<div>${esc(l.t)}<small>${esc(l.by ? nm(l.by) : 'Tim')} · ${esc(new Date(l.at || 0).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</small></div>`).join('') || '<div class="empty">Belum ada perubahan.</div>'}</div>
+  </div>`;
+}
+const withLog = (p, t) => ({ ...p, log: [...(Array.isArray(p.log) ? p.log : []), { at: Date.now(), by: me, t: String(t).slice(0, 300) }].slice(-100) });
+function editProject(id) {
+  if (!isPM()) { toast('Hanya Project Manager yang bisa membuat atau mengubah proyek.'); return; }
+  const p = id ? D.projects.get(id) || {} : { status: 'rencana', cur: 'IDR', budget: 0, lead: me };
+  const pms = all('members').filter(m => isPMEmail(m.email)).map(m => [m.id, nm(m.id)]);
+  if (!pms.some(x => x[0] === me)) pms.unshift([me, nm(me)]);
+  form({
+    title: id ? 'Ubah proyek & anggaran' : 'Proyek baru', vals: p,
+    fields: [{ k: 'name', l: 'Nama proyek', req: 1, ph: 'Contoh: Map Obby Season 2' }, { k: 'desc', l: 'Deskripsi', t: 'area', r: 3 },
+      [{ k: 'status', l: 'Status', t: 'sel', o: PJST.map(s => [s[0], s[1]]) }, { k: 'lead', l: 'Project Manager', t: 'sel', o: pms }],
+      [{ k: 'start', l: 'Mulai', t: 'date' }, { k: 'end', l: 'Target selesai', t: 'date' }],
+      [{ k: 'budget', l: 'Total anggaran', t: 'number', ph: '0' }, { k: 'cur', l: 'Mata uang', t: 'sel', o: [['IDR', 'Rupiah (Rp)'], ['RBX', 'Robux (R$)']] }]],
+    extra: '<p class="fine">Anggaran dan rincian tetap bisa diubah kapan saja, termasuk setelah proyek berstatus Selesai. Setiap perubahan tercatat di riwayat.</p>',
+    onSave: async o => {
+      const nid = id || uid(); const budget = Math.max(0, Math.round(num(o.budget)));
+      let d = { ...p, ...o, budget, by: p.by || me, at: p.at || Date.now(), upd: Date.now() };
+      if (!id) d = withLog(d, 'Proyek dibuat dengan anggaran ' + money(budget, o.cur));
+      else {
+        const ch = [];
+        if (num(p.budget) !== budget || p.cur !== o.cur) ch.push('Anggaran ' + money(p.budget, p.cur) + ' → ' + money(budget, o.cur));
+        if (p.status !== o.status) ch.push('Status ' + pjst(p.status)[1] + ' → ' + pjst(o.status)[1]);
+        if (p.name !== o.name) ch.push('Nama diubah menjadi “' + o.name + '”');
+        if (ch.length) d = withLog(d, ch.join(' · '));
+      }
+      const ok = await put('projects', nid, d); if (ok && !id) { selProj = nid; } return ok;
+    },
+    onDel: id ? async () => { await del('projects', id); selProj = ''; rProj(); } : null
+  });
+}
+function editItem(pid, iid) {
+  const p = D.projects.get(pid); if (!p) return; if (!isPM()) { toast('Hanya Project Manager yang bisa mengubah anggaran.'); return; }
+  const items = Array.isArray(p.items) ? p.items : []; const it = iid ? items.find(x => x.id === iid) || {} : { cat: 'aset', qty: 1, paid: 'rencana' };
+  form({
+    title: iid ? 'Ubah rincian biaya' : 'Rincian biaya baru', vals: it,
+    fields: [{ k: 'name', l: 'Nama item', req: 1, ph: 'Contoh: Komisi modeler gedung' }, [{ k: 'cat', l: 'Kategori', t: 'sel', o: BCAT }, { k: 'paid', l: 'Status', t: 'sel', o: [['rencana', 'Rencana'], ['dibayar', 'Sudah dibayar']] }],
+      [{ k: 'qty', l: 'Jumlah', t: 'number', ph: '1' }, { k: 'unit', l: 'Satuan', ph: 'pcs / jam / bulan' }], { k: 'price', l: 'Harga satuan (' + (p.cur === 'RBX' ? 'R$' : 'Rp') + ')', t: 'number', req: 1, ph: '0' }, { k: 'note', l: 'Catatan', t: 'area', r: 2 }],
+    onSave: async o => {
+      const n = { id: it.id || uid(), name: o.name, cat: o.cat, paid: o.paid, qty: Math.max(0, num(o.qty) || 1), unit: o.unit, price: Math.max(0, Math.round(num(o.price))), note: o.note };
+      const next = iid ? items.map(x => x.id === iid ? n : x) : [...items, n];
+      const msg = iid ? `Rincian “${n.name}” diubah: ${money(itemTotal(it), p.cur)} → ${money(itemTotal(n), p.cur)}${it.paid !== n.paid ? ' (' + (n.paid === 'dibayar' ? 'dibayar' : 'kembali ke rencana') + ')' : ''}` : `Rincian “${n.name}” ditambahkan: ${money(itemTotal(n), p.cur)}`;
+      return put('projects', pid, withLog({ ...p, items: next, upd: Date.now() }, msg));
+    },
+    onDel: iid ? () => put('projects', pid, withLog({ ...p, items: items.filter(x => x.id !== iid), upd: Date.now() }, `Rincian “${it.name}” dihapus (${money(itemTotal(it), p.cur)})`)) : null
+  });
+}
+$('#pj-new').onclick = () => editProject(null);
+$('#pjs').onclick = e => { const b = e.target.closest('[data-pj]'); if (b) { selProj = b.dataset.pj; rProj(); scrollTo(0, 0); } };
+$('#d-pj').onclick = e => { const b = e.target.closest('[data-pj]'); if (b) { selProj = b.dataset.pj; location.hash = 'proyek'; } };
+$('#pj-detail').onclick = e => {
+  if (e.target.closest('#pj-back')) { selProj = ''; rProj(); return; }
+  if (e.target.closest('#pj-edit')) return editProject(selProj);
+  if (e.target.closest('#pj-item')) return editItem(selProj, null);
+  if (e.target.closest('#pj-task')) return editTask(null, { proj: selProj });
+  const r = e.target.closest('[data-it]'); if (r && isPM()) return editItem(selProj, r.dataset.it);
+  const t = e.target.closest('[data-task]'); if (t) return editTask(t.dataset.task);
+};
+
 /* ---------- team / profile ---------- */
 function rTeam() {
   const ms = all('members').sort((a, b) => (a.joined || 0) - (b.joined || 0));
@@ -481,13 +620,13 @@ function rTeam() {
 function profileForm() {
   const m = D.members.get(me) || {};
   const fm = form({
-    title: 'Profil saya', vals: { nick: m.nick || meName, role: m.role || ROLES[0], color: m.color || AVC[0] },
-    fields: [{ k: 'nick', l: 'Nama panggilan', req: 1 }, { k: 'role', l: 'Peran', t: 'sel', o: ROLES.map(r => [r, r]) }, { k: 'color', l: 'Warna avatar', t: 'sel', o: AVC.map((c, i) => [c, AVN[i]]) }],
-    extra: `<p class="fine">Masuk sebagai ${esc(meEmail)}</p><div class="lnks"><button type="button" class="ghost" id="imp">Impor data awal</button><button type="button" class="ghost" id="logout">Keluar</button></div>`,
-    onSave: o => put('members', me, { ...m, nick: o.nick.slice(0, 40), role: o.role, color: okC(o.color), joined: m.joined || Date.now() })
+    title: 'Profil saya', vals: { nick: m.nick || meName, role: rolesFor().includes(m.role) ? m.role : rolesFor()[0], color: m.color || AVC[0] },
+    fields: [{ k: 'nick', l: 'Nama panggilan', req: 1 }, { k: 'role', l: 'Peran', t: 'sel', o: rolesFor().map(r => [r, r]) }, { k: 'color', l: 'Warna avatar', t: 'sel', o: AVC.map((c, i) => [c, AVN[i]]) }],
+    extra: `<p class="fine">Masuk sebagai ${esc(meEmail)}${isPM() ? ' · Project Manager' : ''}</p><div class="lnks">${isPM() ? '<button type="button" class="ghost" id="imp">Impor data awal</button>' : ''}<button type="button" class="ghost" id="logout">Keluar</button></div>`,
+    onSave: o => put('members', me, { ...m, nick: o.nick.slice(0, 40), role: o.role, color: okC(o.color), email: meEmail.toLowerCase(), joined: m.joined || Date.now() })
   });
   fm.querySelector('#logout').onclick = () => { $('#ov').hidden = true; signOut(auth); };
-  fm.querySelector('#imp').onclick = async ev => { const b = ev.target; if (!b.classList.contains('sure')) { b.classList.add('sure', 'del'); b.textContent = 'Yakin? Data dengan ID sama akan ditimpa'; return; } b.disabled = true; b.textContent = 'Mengimpor…'; await importData(); $('#ov').hidden = true; };
+  if (fm.querySelector('#imp')) fm.querySelector('#imp').onclick = async ev => { const b = ev.target; if (!b.classList.contains('sure')) { b.classList.add('sure', 'del'); b.textContent = 'Yakin? Data dengan ID sama akan ditimpa'; return; } b.disabled = true; b.textContent = 'Mengimpor…'; await importData(); $('#ov').hidden = true; };
 }
 $('#mebox').onclick = profileForm;
 async function importData() {
@@ -506,18 +645,20 @@ function counts() {
   $('#n-catatan').textContent = D.notes.size || '';
   $('#n-kalender').textContent = all('events').filter(e => e.date >= TODAY()).length || '';
   $('#n-lokasi').textContent = D.places.size || '';
+  $('#n-proyek').textContent = all('projects').filter(p => p.status === 'berjalan').length || '';
   $('#n-tautan').textContent = D.links.size || '';
 }
 function render() {
   if (!entered) return;
   counts(); rTeam();
-  if (view === 'beranda') rHome(); else if (view === 'tugas') rBoard(); else if (view === 'catatan') rNotes(); else if (view === 'kalender') rCal(); else if (view === 'tautan') rLinks(); else if (view === 'lokasi') rLokasi();
+  if (view === 'beranda') rHome(); else if (view === 'tugas') rBoard(); else if (view === 'catatan') rNotes(); else if (view === 'kalender') rCal(); else if (view === 'tautan') rLinks(); else if (view === 'lokasi') rLokasi(); else if (view === 'proyek') rProj();
   if (LM) { drawPlaces(); rSheets(); }
 }
 
 /* ---------- login & connection ---------- */
 let lgColor = AVC[0];
-$('#lg-role').innerHTML = ROLES.map(r => `<option>${esc(r)}</option>`).join('');
+const fillRoles = () => { $('#lg-role').innerHTML = rolesFor().map(r => `<option>${esc(r)}</option>`).join(''); };
+fillRoles();
 $('#lg-cols').innerHTML = AVC.map((c, i) => `<button type="button" data-c="${c}" class="${i ? '' : 'on'}" style="background:${c}" aria-label="Warna ${AVN[i]}"></button>`).join('');
 $('#lg-cols').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; lgColor = b.dataset.c; $$('#lg-cols button').forEach(x => x.classList.toggle('on', x === b)); };
 function lg(state, extra = '') {
@@ -532,6 +673,8 @@ function lg(state, extra = '') {
   if (state === 'error') { h.textContent = 'Ada masalah'; msg.hidden = true; w.hidden = false; w.textContent = extra; o.hidden = !me; }
 }
 function enter() {
+  const mm = D.members.get(me);
+  if (mm && mm.email !== meEmail) { const fix = { ...mm, email: meEmail }; if (!isPM() && fix.role === 'Project Manager') fix.role = ROLES[0]; put('members', me, fix); }
   entered = true; $('#login').hidden = true; $('#app').hidden = false; route();
 }
 $('#lg-google').onclick = async () => {
@@ -547,12 +690,12 @@ $('#lg-out').onclick = () => signOut(auth);
 $('#lg-form').onsubmit = async e => {
   e.preventDefault(); const n = $('#lg-nick').value.trim(); if (!n) { toast('Isi nama panggilan dulu.'); return; }
   const b = e.target.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Menyimpan…';
-  const ok = await put('members', me, { nick: n.slice(0, 40), role: $('#lg-role').value, color: lgColor, joined: Date.now() });
+  const ok = await put('members', me, { nick: n.slice(0, 40), role: $('#lg-role').value, color: lgColor, email: meEmail.toLowerCase(), joined: Date.now() });
   b.disabled = false; b.textContent = 'Simpan profil & masuk';
   if (ok && !entered) enter();
 };
 
-function stopAll() { unsubs.forEach(u => { try { u(); } catch (e) { } }); unsubs = []; if (unsubMarks) { unsubMarks(); unsubMarks = null; } COLS.forEach(c => D[c] = new Map()); }
+function stopAll() { unsubs.forEach(u => { try { u(); } catch (e) { } }); unsubs = []; if (unsubMarks) { unsubMarks(); unsubMarks = null; } COLS.forEach(c => D[c] = new Map()); selProj = ''; }
 function startData() {
   let live = false; const got = new Set(); let membersReady = false;
   for (const c of COLS) {
@@ -578,7 +721,8 @@ else {
     onAuthStateChanged(auth, u => {
       stopAll();
       if (!u) { me = null; lg('signin'); return; }
-      me = u.uid; meEmail = u.email || ''; meName = u.displayName || '';
+      me = u.uid; meEmail = (u.email || '').toLowerCase(); meName = u.displayName || '';
+      document.body.classList.toggle('nopm', !isPM()); fillRoles();
       lg('loading', 'Memeriksa akses tim…'); startData();
     });
   } catch (e) { lg('error', 'Konfigurasi Firebase tidak valid: ' + e.message); }
