@@ -1,0 +1,36 @@
+rules_version = '2';
+
+// Aturan keamanan Workspace Tim RDN.
+// Hanya email yang ada di daftar TIM yang bisa membaca & menulis data.
+// Cara menambah anggota: tambahkan emailnya (huruf kecil semua) ke daftar di bawah,
+// lalu klik "Publish" di Firebase Console → Firestore Database → Rules.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isTeam() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+          'emailkamu@gmail.com',
+          'teman1@gmail.com'
+        ];
+    }
+
+    // Profil anggota: semua anggota tim bisa membaca, tapi hanya pemilik yang bisa mengubah profilnya sendiri.
+    match /members/{uid} {
+      allow read: if isTeam();
+      allow write: if isTeam() && request.auth.uid == uid;
+    }
+
+    // Tugas, pengumuman, agenda, link, lokasi, lembar peta.
+    match /{col}/{id} {
+      allow read, write: if isTeam() && col != 'members';
+    }
+
+    // Coretan di tiap lembar peta.
+    match /maps/{mapId}/marks/{markId} {
+      allow read, write: if isTeam();
+    }
+  }
+}

@@ -1,0 +1,132 @@
+{
+ "notes": {
+  "welcome": {
+   "kind": "pengumuman",
+   "pinned": true,
+   "title": "Selamat datang di workspace Tim Development RDN",
+   "body": "Semua yang ada di sini tersimpan bersama untuk seluruh anggota tim. Saat pertama masuk, isi profil singkat (nama panggilan, peran, warna avatar) supaya tim mengenalimu.\n\n• Papan tugas: buat tugas dengan label, penanggung jawab, dan tenggat, lalu seret kartu antar kolom.\n• Pengumuman & catatan: info penting, notulen rapat, catatan teknis. Sematkan yang penting supaya selalu di atas.\n• Kalender: klik tanggal untuk menambah agenda. Tenggat tugas ikut tampil.\n• Peta: tab Lokasi menampilkan peta Google untuk tiap lokasi tim; tab Coretan untuk menggambar rute, area, pin, dan teks bersama di atas peta.\n• Link & dokumen: kumpulkan repo, server, desain, dan dokumen tim.\n\nData bertanda “Contoh” boleh dihapus kapan saja.",
+   "by": "",
+   "at": 1796536000000
+  }
+ },
+ "tasks": {
+  "s1": {
+   "title": "Setup CI/CD pipeline staging",
+   "desc": "Build otomatis tiap push ke branch develop, deploy ke server staging.",
+   "status": "doing",
+   "prio": "tinggi",
+   "lab": "ops",
+   "assignee": "",
+   "due": "2026-12-09",
+   "sample": true,
+   "by": "",
+   "at": 1796536000000
+  },
+  "s2": {
+   "title": "Perbaiki bug login di aplikasi mobile",
+   "desc": "Token tidak diperbarui setelah 24 jam, user ter-logout paksa.",
+   "status": "todo",
+   "prio": "tinggi",
+   "lab": "mob",
+   "assignee": "",
+   "due": "2026-12-08",
+   "sample": true,
+   "by": "",
+   "at": 1796536000001
+  },
+  "s3": {
+   "title": "Rancang skema database modul laporan",
+   "desc": "",
+   "status": "todo",
+   "prio": "sedang",
+   "lab": "be",
+   "assignee": "",
+   "due": "2026-12-12",
+   "sample": true,
+   "by": "",
+   "at": 1796536000002
+  },
+  "s4": {
+   "title": "Review pull request fitur notifikasi",
+   "desc": "",
+   "status": "review",
+   "prio": "sedang",
+   "lab": "fe",
+   "assignee": "",
+   "due": "2026-12-07",
+   "sample": true,
+   "by": "",
+   "at": 1796536000003
+  },
+  "s5": {
+   "title": "Dokumentasi API v1",
+   "desc": "",
+   "status": "done",
+   "prio": "rendah",
+   "lab": "doc",
+   "assignee": "",
+   "due": "",
+   "sample": true,
+   "by": "",
+   "at": 1796536000004
+  }
+ },
+ "events": {
+  "e1": {
+   "title": "Daily standup",
+   "date": "2026-12-07",
+   "start": "09:00",
+   "end": "09:15",
+   "place": "Google Meet",
+   "desc": "",
+   "sample": true,
+   "by": "",
+   "at": 1796536000000
+  },
+  "e2": {
+   "title": "Sprint review & planning",
+   "date": "2026-12-11",
+   "start": "13:30",
+   "end": "15:00",
+   "place": "Ruang rapat lt. 2",
+   "desc": "",
+   "sample": true,
+   "by": "",
+   "at": 1796536000000
+  }
+ },
+ "links": {
+  "l1": {
+   "title": "Repositori GitHub tim",
+   "url": "https://github.com",
+   "cat": "Repositori",
+   "desc": "Ganti dengan alamat organisasi GitHub tim.",
+   "sample": true,
+   "by": "",
+   "at": 1796536000000
+  }
+ },
+ "places": {
+  "tapin": {
+   "name": "tapin",
+   "cat": "proyek",
+   "lat": -2.9324822319976107,
+   "lng": 115.1512253685825,
+   "addr": "",
+   "note": "",
+   "src": "-2.9324822319976107, 115.1512253685825",
+   "by": "",
+   "at": 1796539146296
+  }
+ },
+ "maps": {
+  "tapin": {
+   "title": "Coretan tapin",
+   "lat": -2.932482,
+   "lng": 115.151225,
+   "zoom": 14,
+   "by": "",
+   "at": 1796539146296
+  }
+ }
+}
